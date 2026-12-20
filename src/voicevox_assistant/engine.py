@@ -81,6 +81,13 @@ def clean_text(text: str) -> str:
     return re.sub(r"\n{2,}", "\n", text).strip()
 
 
+def mark_question(sentence: str) -> str:
+    """「〜ますか。」のような丁寧な問いかけの文末を「？」にする(エンジンが語尾を上げる)。"""
+    if re.search(r"そうですか。?$", sentence):  # 「そうですか。」は相槌のことが多い
+        return sentence
+    return re.sub(r"((?:です|ます|ません|でした|ました|でしょう|ましょう)か)。?$", r"\1？", sentence)
+
+
 def split_sentences(text: str, limit: int = 120) -> list[str]:
     """文ごとに分ける(。!?と改行)。長すぎる文は読点か limit で切る。"""
     parts: list[str] = []
@@ -92,7 +99,7 @@ def split_sentences(text: str, limit: int = 120) -> list[str]:
             parts.append(sentence[:cut])
             sentence = sentence[cut:].strip()
         if sentence:
-            parts.append(sentence)
+            parts.append(mark_question(sentence))
     return parts
 
 

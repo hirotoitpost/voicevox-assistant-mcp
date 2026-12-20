@@ -37,7 +37,7 @@ def _message(res: dict[str, Any]) -> str:
 def speak(text: str, preset: str | None = None, interrupt: bool = True) -> str:
     """要約した文を声で読み上げる(裏で流すので、すぐ返る)。
 
-    text: 話し言葉の要約(1〜3文)。Markdown の記号は外して読む。
+    text: 話し言葉の要約(1〜3文)。Markdown の記号は外して読む。問いかけの文は「？」で終える(語尾が上がる)。
     preset: 声(jarvis / tsumugi / metan / zundamon など。一覧は voice_presets)。省略すると今の既定の声。
     interrupt: True なら読み途中の声(相槌を含む)を止めて置き換える。False なら後ろに並べる。
     """
