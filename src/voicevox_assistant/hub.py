@@ -37,7 +37,7 @@ class Hub:
         except ValueError as exc:  # 環境変数の値がおかしくても、調整なしで動かす
             self.tuning, self.tuning_error = {}, f"環境変数の調整を使えませんでした: {exc}"
         self.quiet = False
-        self.last_said = 0.0
+        self.last_said = float("-inf")  # まだ話していない(起動直後でも相槌の間隔を空けすぎない)
 
     def handle(self, req: dict[str, Any]) -> dict[str, Any]:
         action = req.get("action", "speak")
