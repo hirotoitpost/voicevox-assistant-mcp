@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Voice tuning** — style, speed, pitch and intonation on top of the default preset: `set_voice(style=, speed=,
+  pitch=, intonation=, reset=)` at runtime, or `VOICE_ASSISTANT_STYLE` / `SPEED` / `PITCH` / `INTONATION`.
+  `voice_presets` shows the current tuning and the speaker's styles
 - **Character voice presets** — female characters popular in VOICEVOX videos: `tsumugi` (春日部つむぎ),
   `metan` (四国めたん), `zundamon` (ずんだもん), `himari` (冥鳴ひまり), `sora` (九州そら), `hau` (雨晴はう),
   `ritsu` (波音リツ), `zunko` (東北ずん子), `kiritan` (東北きりたん), `itako` (東北イタコ)

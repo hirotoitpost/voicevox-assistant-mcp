@@ -9,7 +9,7 @@ import tempfile
 import threading
 import time
 import wave
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from . import engine
@@ -23,6 +23,7 @@ class Preset:
     fallback_id: int  # 名前で見つからないときの ID
     speed: float = 1.1
     pitch: float = 0.0
+    intonation: float = 1.0
 
 
 PRESETS: dict[str, Preset] = {
@@ -50,6 +51,43 @@ def get_preset(name: str | None, default: str = DEFAULT_PRESET) -> tuple[str, Pr
     if key not in PRESETS:
         raise ValueError(f"プリセット {key!r} はありません。使えるのは {', '.join(PRESETS)} です。")
     return key, PRESETS[key]
+
+
+# 声の調整(スタイル・速さ・高さ・抑揚)。プリセットの値の上に重ねる
+TUNING_KEYS = ("style", "speed", "pitch", "intonation")
+LIMITS = {"speed": (0.5, 2.0), "pitch": (-0.15, 0.15), "intonation": (0.0, 2.0)}
+
+
+def parse_tuning(values: dict) -> dict:
+    """調整の値を確かめて整える(空の項目は捨てる)。範囲の外ならエラー。"""
+    tuning: dict = {}
+    for key in TUNING_KEYS:
+        value = values.get(key)
+        if value is None or value == "":
+            continue
+        if key == "style":
+            tuning[key] = str(value).strip()
+            continue
+        number = float(value)
+        low, high = LIMITS[key]
+        if not low <= number <= high:
+            raise ValueError(f"{key} は {low}〜{high} の範囲で指定してください({number})。")
+        tuning[key] = number
+    return tuning
+
+
+def tuning_from_env(environ: dict) -> dict:
+    """環境変数 VOICE_ASSISTANT_STYLE / SPEED / PITCH / INTONATION から調整を読む。"""
+    return parse_tuning({key: environ.get(f"VOICE_ASSISTANT_{key.upper()}") for key in TUNING_KEYS})
+
+
+def apply_tuning(preset: Preset, tuning: dict) -> Preset:
+    return replace(preset, **tuning) if tuning else preset
+
+
+def speaker_styles(preset: Preset, voices: list[dict]) -> list[str]:
+    """その話者で使えるスタイル名(エンジンにある物)。"""
+    return [v["style"] for v in voices if v["name"] == preset.speaker]
 
 
 def resolve_speaker(preset: Preset, voices: list[dict]) -> int:
@@ -82,7 +120,7 @@ def stop_sound() -> None:
 
 class Player:
     def __init__(self) -> None:
-        self._queue: queue.Queue[tuple[int, list[str], int, float, float]] = queue.Queue()
+        self._queue: queue.Queue[tuple[int, list[str], int, float, float, float]] = queue.Queue()
         self._generation = 0
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
@@ -94,14 +132,16 @@ class Player:
     def busy(self) -> bool:
         return self.speaking or not self._queue.empty()
 
-    def say(self, sentences: list[str], speaker: int, speed: float, pitch: float, interrupt: bool) -> None:
+    def say(
+        self, sentences: list[str], speaker: int, speed: float, pitch: float, interrupt: bool, intonation: float = 1.0
+    ) -> None:
         with self._lock:
             if interrupt:
                 self._generation += 1
                 self._drain()
                 stop_sound()
             gen = self._generation
-        self._queue.put((gen, sentences, speaker, speed, pitch))
+        self._queue.put((gen, sentences, speaker, speed, pitch, intonation))
         if self._thread is None or not self._thread.is_alive():
             self._thread = threading.Thread(target=self._run, name="voicevox-assistant", daemon=True)
             self._thread.start()
@@ -124,22 +164,24 @@ class Player:
 
     def _run(self) -> None:
         while True:
-            gen, sentences, speaker, speed, pitch = self._queue.get()
+            gen, sentences, speaker, speed, pitch, intonation = self._queue.get()
             if self._cancelled(gen):
                 continue
             self.speaking = True
             try:
-                self._play_all(gen, sentences, speaker, speed, pitch)
+                self._play_all(gen, sentences, speaker, speed, pitch, intonation)
                 self.last_error = None
             except Exception as exc:  # noqa: BLE001 - 裏のスレッドなので落とさずに覚えておく
                 self.last_error = str(exc)
             finally:
                 self.speaking = False
 
-    def _play_all(self, gen: int, sentences: list[str], speaker: int, speed: float, pitch: float) -> None:
+    def _play_all(
+        self, gen: int, sentences: list[str], speaker: int, speed: float, pitch: float, intonation: float = 1.0
+    ) -> None:
         ends_at = 0.0
         for i, sentence in enumerate(sentences):
-            audio = engine.synthesize(sentence, speaker, speed=speed, pitch=pitch)
+            audio = engine.synthesize(sentence, speaker, speed=speed, pitch=pitch, intonation=intonation)
             if self._cancelled(gen):
                 return
             while time.monotonic() < ends_at:

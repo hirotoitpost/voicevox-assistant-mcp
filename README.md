@@ -150,7 +150,7 @@ Follow each character's terms of use: credit "VOICEVOX:(character name)" when pu
 | `speak(text, preset?, interrupt?)` | Speak a summary (returns immediately) |
 | `stop_speaking()` | Stop speaking and clear the queue |
 | `set_quiet(on)` | Toggle quiet mode |
-| `set_voice(preset)` | Change the default voice |
+| `set_voice(preset?, style?, speed?, pitch?, intonation?, reset?)` | Change or tune the default voice (see below) |
 | `voice_presets()` | Presets, current state and engine status |
 
 ## Configuration (environment variables)
@@ -159,6 +159,10 @@ Follow each character's terms of use: credit "VOICEVOX:(character name)" when pu
 |---|---|---|
 | `VOICEVOX_URL` | `http://127.0.0.1:50021` | VOICEVOX engine URL |
 | `VOICE_ASSISTANT_PRESET` | `jarvis` | Default voice |
+| `VOICE_ASSISTANT_STYLE` | (preset's) | Style of the default voice's speaker, e.g. `あまあま` for `metan` |
+| `VOICE_ASSISTANT_SPEED` | (preset's, mostly `1.1`) | Speed, `0.5`–`2.0` |
+| `VOICE_ASSISTANT_PITCH` | (preset's, mostly `0`) | Pitch, `-0.15`–`0.15` |
+| `VOICE_ASSISTANT_INTONATION` | `1.0` | Intonation strength, `0`–`2.0` |
 | `VOICE_ASSISTANT_PORT` | `38121` | Hub port (127.0.0.1 only) |
 | `VOICE_ASSISTANT_FILLER` | `on` | `off` disables fillers |
 | `VOICE_ASSISTANT_FILLER_RATE` | `0.5` | Chance of a filler on each tool call |
@@ -169,6 +173,17 @@ Follow each character's terms of use: credit "VOICEVOX:(character name)" when pu
 
 Pass them to the MCP server with `claude mcp add ... -e VOICE_ASSISTANT_PRESET=android -- voicevox-assistant-mcp`,
 and to the hooks with `env` in `settings.json`. If you change the port, set the same value in both.
+
+### Tuning the voice
+
+Style, speed, pitch and intonation are layered on top of the default preset. Fillers use them too.
+
+- At runtime: `set_voice(preset="metan", style="あまあま", speed=1.2)`. Calling `set_voice(speed=1.0)` without a
+  preset keeps the voice and the other settings. Changing the preset or `reset=True` drops the tuning.
+- Permanently: the `VOICE_ASSISTANT_STYLE` / `SPEED` / `PITCH` / `INTONATION` variables above. Invalid values are
+  ignored and reported as `tuning_error` in `voice_presets`.
+- `voice_presets()` shows the current `tuning` and the `styles` the current speaker has.
+- `speak(preset=...)` with an explicit preset uses that preset as is, without the tuning.
 
 ## Troubleshooting
 
