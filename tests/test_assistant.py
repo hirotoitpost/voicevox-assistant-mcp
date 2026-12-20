@@ -234,3 +234,43 @@ def test_polite_questions_end_with_a_question_mark() -> None:
     assert engine.split_sentences(text) == [
         "完了しました。", "いかがでしょうか？", "許可をいただけますか？", "続けますか？", "そうですか。", "静かに。",
     ]
+
+
+def test_wav_levels_follow_the_loudness() -> None:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(24000)
+        for value in (0, 1000, 4000):  # 0.1秒ずつ
+            w.writeframes(value.to_bytes(2, "little") * 2400)
+    assert player.wav_levels(buf.getvalue()) == [0.0, 0.0, 0.25, 0.25, 1.0, 1.0]
+    assert player.wav_levels(_wav()) == [0.0]  # 無音でも割り算で落ちない
+
+
+def test_now_tells_the_sentence_being_played(calls: dict[str, list], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(engine, "synthesize", lambda *args, **kwargs: _wav(0.4))
+    h = hub.Hub()
+    assert h.handle({"action": "now"}) == {"ok": True, "speaking": False}
+    h.handle({"action": "speak", "text": "一文目です。二文目です。"})
+    seen: list[dict] = []
+    deadline = time.monotonic() + 5
+    while h.player.busy and time.monotonic() < deadline:
+        res = h.handle({"action": "now", "seen": seen[-1]["id"] if seen else None})
+        if "text" in res:  # 受け取り済みの文は省かれる
+            seen.append(res)
+        time.sleep(0.02)
+    assert [r["text"] for r in seen] == ["一文目です。", "二文目です。"]
+    assert seen[0]["id"] != seen[1]["id"] and seen[0]["seconds"] == 0.4 and len(seen[0]["levels"]) == 8
+    assert h.handle({"action": "now"})["speaking"] is False
+
+
+def test_now_clears_when_stopped(calls: dict[str, list], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(engine, "synthesize", lambda *args, **kwargs: _wav(3))
+    h = hub.Hub()
+    h.handle({"action": "speak", "text": "長い文です。"})
+    time.sleep(0.3)
+    assert h.handle({"action": "now"})["speaking"] is True
+    h.handle({"action": "stop"})
+    _wait(h.player)
+    assert h.handle({"action": "now"})["speaking"] is False

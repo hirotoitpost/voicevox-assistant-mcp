@@ -45,6 +45,10 @@ hooks (fillers) ────────────────────┘ 
   (`ExitPlanMode`) or shows a permission prompt (`Notification`), it always says so — queued
   after current speech, never throttled, silent only in quiet mode.
 
+- **Now speaking:** `POST http://127.0.0.1:38121/` with `{"action": "now"}` returns the sentence being played,
+  the elapsed time and a loudness curve (0–1 every 0.05 s), so a desktop character can move its mouth in sync.
+  Pass the last `id` as `seen` to skip the parts you already have.
+
 ## Requirements
 
 - **Windows** (playback uses `winsound`)
