@@ -30,17 +30,22 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, list]:
         lambda: [
             {"id": 99, "name": "青山龍星", "style": "しっとり"},
             {"id": 47, "name": "ナースロボ＿タイプＴ", "style": "ノーマル"},
+            {"id": 2, "name": "四国めたん", "style": "ノーマル"},
+            {"id": 0, "name": "四国めたん", "style": "あまあま"},
         ],
     )
+    calls["params"] = []
 
-    def synth(text: str, speaker: int, speed: float = 1.0, pitch: float = 0.0) -> bytes:
+    def synth(text: str, speaker: int, speed: float = 1.0, pitch: float = 0.0, intonation: float = 1.0) -> bytes:
         calls["synth"].append((text, speaker))
+        calls["params"].append((speed, pitch, intonation))
         return _wav()
 
     monkeypatch.setattr(engine, "synthesize", synth)
     monkeypatch.setattr(player, "play_file", lambda path: calls["play"].append(path))
     monkeypatch.setattr(player, "stop_sound", lambda: None)
-    monkeypatch.delenv("VOICE_ASSISTANT_PRESET", raising=False)
+    for name in ("PRESET", "STYLE", "SPEED", "PITCH", "INTONATION"):
+        monkeypatch.delenv(f"VOICE_ASSISTANT_{name}", raising=False)
     return calls
 
 
@@ -135,3 +140,54 @@ def test_character_presets_resolve_by_name() -> None:
     assert player.resolve_speaker(player.get_preset("Tsumugi")[1], voices) == 8
     assert player.resolve_speaker(player.get_preset("metan")[1], voices) == 2
     assert player.resolve_speaker(player.PRESETS["kiritan"], []) == 108
+
+
+def test_voice_tuning_style_speed_pitch_intonation(calls: dict[str, list]) -> None:
+    h = hub.Hub()
+    res = h.handle({"action": "voice", "preset": "metan", "style": "あまあま", "speed": 1.3, "pitch": -0.05, "intonation": 0.8})
+    assert res["ok"] and "あまあま" in res["message"]
+    h.handle({"action": "speak", "text": "了解しました。"})
+    _wait(h.player)
+    assert calls["synth"] == [("了解しました。", 0)]
+    assert calls["params"] == [(1.3, -0.05, 0.8)]
+    status = h.handle({"action": "status"})
+    assert status["tuning"] == {"style": "あまあま", "speed": 1.3, "pitch": -0.05, "intonation": 0.8}
+    assert status["styles"] == ["ノーマル", "あまあま"]
+
+
+def test_voice_tuning_keeps_adds_and_resets(calls: dict[str, list]) -> None:
+    h = hub.Hub()
+    h.handle({"action": "voice", "preset": "metan", "speed": 1.3})
+    h.handle({"action": "voice", "pitch": 0.05})  # 声を変えなければ、調整は重なる
+    assert h.tuning == {"speed": 1.3, "pitch": 0.05}
+    h.handle({"action": "speak", "text": "一つ目です。", "preset": "android"})  # 名指しの声には重ねない
+    _wait(h.player)
+    assert calls["params"][-1] == (1.1, 0.0, 1.0)
+    h.handle({"action": "voice", "preset": "jarvis"})  # 声を変えると外れる
+    assert h.tuning == {}
+    h.handle({"action": "voice", "preset": "jarvis", "speed": 1.2})
+    h.handle({"action": "voice", "reset": True})
+    assert h.tuning == {} and h.preset == "jarvis"
+
+
+def test_voice_tuning_rejects_bad_values(calls: dict[str, list]) -> None:
+    h = hub.Hub()
+    with pytest.raises(ValueError, match="speed"):
+        h.handle({"action": "voice", "speed": 3})
+    with pytest.raises(ValueError, match="ツンツン"):
+        h.handle({"action": "voice", "preset": "metan", "style": "ツンツン"})  # エンジンに無いスタイル
+    assert h.preset == "jarvis" and h.tuning == {}
+
+
+def test_voice_tuning_from_env(calls: dict[str, list], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VOICE_ASSISTANT_PRESET", "metan")
+    monkeypatch.setenv("VOICE_ASSISTANT_STYLE", "あまあま")
+    monkeypatch.setenv("VOICE_ASSISTANT_SPEED", "1.2")
+    h = hub.Hub()
+    h.handle({"action": "speak", "text": "了解しました。"})
+    _wait(h.player)
+    assert calls["synth"] == [("了解しました。", 0)]
+    assert calls["params"] == [(1.2, 0.0, 1.0)]
+    monkeypatch.setenv("VOICE_ASSISTANT_PITCH", "0.5")  # 範囲の外なら調整なしで動く
+    broken = hub.Hub()
+    assert broken.tuning == {} and "pitch" in (broken.tuning_error or "")

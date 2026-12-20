@@ -92,12 +92,12 @@ def split_sentences(text: str, limit: int = 120) -> list[str]:
     return parts
 
 
-def synthesize(text: str, speaker: int, speed: float = 1.0, pitch: float = 0.0) -> bytes:
-    """1つの文を wav にする。"""
+def synthesize(text: str, speaker: int, speed: float = 1.0, pitch: float = 0.0, intonation: float = 1.0) -> bytes:
+    """1つの文を wav にする。speed は速さ、pitch は高さ、intonation は抑揚の強さ。"""
     text = clean_text(text)[:MAX_CHARS]
     if not text:
         raise ValueError("読む文がありません。")
-    key = (text, speaker, round(speed, 2), round(pitch, 3))
+    key = (text, speaker, round(speed, 2), round(pitch, 3), round(intonation, 2))
     with _lock:
         if key in _cache:
             _cache.move_to_end(key)
@@ -109,6 +109,7 @@ def synthesize(text: str, speaker: int, speed: float = 1.0, pitch: float = 0.0) 
             body = query.json()
             body["speedScale"] = max(0.5, min(2.0, speed))
             body["pitchScale"] = max(-0.15, min(0.15, pitch))
+            body["intonationScale"] = max(0.0, min(2.0, intonation))
             audio = client.post("/synthesis", params={"speaker": speaker}, json=body)
             audio.raise_for_status()
     except httpx.HTTPError as exc:

@@ -18,7 +18,7 @@ from typing import Any
 import httpx
 
 from . import engine
-from .player import PRESETS, Player, get_preset, resolve_speaker
+from .player import PRESETS, Player, apply_tuning, get_preset, parse_tuning, resolve_speaker, speaker_styles, tuning_from_env
 
 
 def port() -> int:
@@ -31,8 +31,13 @@ class Hub:
     def __init__(self, player: Player | None = None) -> None:
         self.player = player or Player()
         self.preset = os.environ.get("VOICE_ASSISTANT_PRESET") or "jarvis"
+        self.tuning_error: str | None = None
+        try:  # 既定の声の調整(スタイル・速さ・高さ・抑揚)
+            self.tuning = tuning_from_env(dict(os.environ))
+        except ValueError as exc:  # 環境変数の値がおかしくても、調整なしで動かす
+            self.tuning, self.tuning_error = {}, f"環境変数の調整を使えませんでした: {exc}"
         self.quiet = False
-        self.last_said = 0.0
+        self.last_said = float("-inf")  # まだ話していない(起動直後でも相槌の間隔を空けすぎない)
 
     def handle(self, req: dict[str, Any]) -> dict[str, Any]:
         action = req.get("action", "speak")
@@ -53,13 +58,14 @@ class Hub:
                 self.player.stop()
             return {"ok": True, "message": "相槌を止めました。" if self.quiet else "相槌を再開しました。"}
         if action == "voice":
-            key, p = get_preset(req.get("preset"), self.preset)
-            self.preset = key
-            return {"ok": True, "message": f"既定の声を {key}({p.label})にしました。"}
+            return self._voice(req)
         if action == "status":
             return {
                 "ok": True,
                 "current": self.preset,
+                "tuning": self.tuning,
+                "styles": speaker_styles(get_preset(self.preset)[1], engine.speakers()),
+                "tuning_error": self.tuning_error,
                 "quiet": self.quiet,
                 "speaking": self.player.busy,
                 "last_error": self.player.last_error,
@@ -68,11 +74,28 @@ class Hub:
             }
         return {"ok": False, "message": f"知らない action です: {action}"}
 
+    def _voice(self, req: dict[str, Any]) -> dict[str, Any]:
+        """既定の声を変える。preset を変えると調整は外れる。style / speed / pitch / intonation で調整を重ねる。"""
+        key, p = get_preset(req.get("preset"), self.preset)
+        tuning = {} if req.get("reset") or (req.get("preset") and key != self.preset) else dict(self.tuning)
+        tuning.update(parse_tuning(req))
+        style = tuning.get("style")
+        styles = speaker_styles(p, engine.speakers())
+        if style and styles and style not in styles:
+            raise ValueError(f"{p.speaker} にスタイル {style!r} はありません。使えるのは {', '.join(styles)} です。")
+        self.preset, self.tuning, self.tuning_error = key, tuning, None
+        note = "、".join(f"{k}={v}" for k, v in tuning.items())
+        return {"ok": True, "message": f"既定の声を {key}({p.label}){'・' + note if note else ''}にしました。"}
+
     def _say(self, text: str, preset: str | None, interrupt: bool) -> int:
         _, p = get_preset(preset, self.preset)
+        if preset is None:  # 調整は既定の声だけに重ねる(speak で声を名指ししたときはプリセットのまま)
+            p = apply_tuning(p, self.tuning)
         sentences = engine.split_sentences(text)
         if sentences:
-            self.player.say(sentences, resolve_speaker(p, engine.speakers()), p.speed, p.pitch, interrupt)
+            self.player.say(
+                sentences, resolve_speaker(p, engine.speakers()), p.speed, p.pitch, interrupt, intonation=p.intonation
+            )
             self.last_said = time.monotonic()
         return len(sentences)
 

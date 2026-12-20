@@ -57,12 +57,36 @@ def set_quiet(on: bool = True) -> str:
 
 
 @mcp.tool()
-def set_voice(preset: str) -> str:
-    """既定の声を変える(jarvis / tsumugi / metan など。一覧は voice_presets)。
+def set_voice(
+    preset: str | None = None,
+    style: str | None = None,
+    speed: float | None = None,
+    pitch: float | None = None,
+    intonation: float | None = None,
+    reset: bool = False,
+) -> str:
+    """既定の声を変える・調整する。
 
-    ずっと変えるなら環境変数 VOICE_ASSISTANT_PRESET。
+    preset: 声(jarvis / tsumugi / metan など。一覧は voice_presets)。省略すると今の声のまま調整だけ変える。
+    声を変えると、それまでの調整は外れる。
+    style: その話者のスタイル(例: 四国めたんの あまあま / ツンツン / セクシー。使える物は voice_presets の styles)。
+    speed: 速さ(0.5〜2.0、プリセットは多くが 1.1)。pitch: 高さ(-0.15〜0.15)。intonation: 抑揚の強さ(0〜2.0、1.0 が標準)。
+    reset: True で調整を外してプリセットの声に戻す。
+    ずっと変えるなら環境変数 VOICE_ASSISTANT_PRESET / STYLE / SPEED / PITCH / INTONATION。
     """
-    return _message(router.send({"action": "voice", "preset": preset}))
+    return _message(
+        router.send(
+            {
+                "action": "voice",
+                "preset": preset,
+                "style": style,
+                "speed": speed,
+                "pitch": pitch,
+                "intonation": intonation,
+                "reset": reset,
+            }
+        )
+    )
 
 
 @mcp.tool()
