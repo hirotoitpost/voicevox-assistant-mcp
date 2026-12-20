@@ -227,3 +227,10 @@ def test_ending_tuning_reaches_the_engine(calls: dict[str, list]) -> None:
     assert calls["endings"] == [0.6]
     with pytest.raises(ValueError, match="ending"):
         h.handle({"action": "voice", "ending": 2})
+
+
+def test_polite_questions_end_with_a_question_mark() -> None:
+    text = "完了しました。いかがでしょうか。許可をいただけますか。続けますか？そうですか。静かに。"
+    assert engine.split_sentences(text) == [
+        "完了しました。", "いかがでしょうか？", "許可をいただけますか？", "続けますか？", "そうですか。", "静かに。",
+    ]
