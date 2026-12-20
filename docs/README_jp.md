@@ -48,7 +48,7 @@ Claude Code ──(stdio)── MCP サーバー ─┼─ HTTP 127.0.0.1:38121 
 - **Windows**(再生に `winsound` を使います)
 - **Python**: 3.11 以上(uv が用意します)
 - **[uv](https://docs.astral.sh/uv/)**
-- **VOICEVOX**: エンジンが `http://127.0.0.1:50021` で動いていること(アプリを起動しておく)
+- **VOICEVOX**: インストールしてあること。アプリを開いておく必要はありません(「VOICEVOX の起動」を参照)
 - **Claude Code**(CLI または VS Code 拡張)
 
 ## インストール(ユーザー全体・どのプロジェクトでも使う)
@@ -156,6 +156,8 @@ uv tool uninstall voicevox-assistant-mcp # 削除(claude mcp remove voice-assist
 | 変数 | 既定 | 意味 |
 |---|---|---|
 | `VOICEVOX_URL` | `http://127.0.0.1:50021` | エンジンの場所 |
+| `VOICEVOX_AUTOSTART` | `on` | `off` でエンジンを自動で起動しない(VOICEVOX のアプリを自分で開く) |
+| `VOICEVOX_ENGINE_PATH` | (インストール先から探す) | `vv-engine\run.exe` の場所 |
 | `VOICE_ASSISTANT_PRESET` | `jarvis` | 既定の声 |
 | `VOICE_ASSISTANT_PORT` | `38121` | ハブのポート(127.0.0.1 のみ) |
 | `VOICE_ASSISTANT_FILLER` | `on` | `off` で相槌をやめる |
@@ -168,11 +170,23 @@ uv tool uninstall voicevox-assistant-mcp # 削除(claude mcp remove voice-assist
 MCP サーバーへは `claude mcp add ... -e VOICE_ASSISTANT_PRESET=android -- voicevox-assistant-mcp` で、
 フックへは `settings.json` の `env` で渡します。ポートを変えるときは両方に同じ値を渡してください。
 
+### VOICEVOX の起動
+
+話すことがあるのに `VOICEVOX_URL` のエンジンが動いていなければ、VOICEVOX のエンジン(`vv-engine\run.exe`)だけを
+画面なしで起動します。最初の一文は数秒遅れます。エンジンはアシスタントと一緒に終わります。VOICEVOX のアプリを
+開いているときは、そのエンジンを使い、何も起動しません。
+
+- Windows のアンインストール情報と既定のフォルダから、一番新しい版を探します。別の場所にあるときは
+  `VOICEVOX_ENGINE_PATH` で指定してください。
+- CPU / GPU は、VOICEVOX のアプリで選んだエンジンのモードに合わせます。
+- 起動するのは `VOICEVOX_URL` が同じ PC のときだけです。
+- ほかのアプリは、ハブに `POST {"action": "wake"}` を送ると、前もってエンジンを起動しておけます。
+
 ## 困ったとき
 
 | 症状 | 確かめること |
 |---|---|
-| 何も話さない | VOICEVOX が起動しているか。`voice_presets` の `engine.ready` |
+| 何も話さない | `voice_presets` の `engine`。`ready`(使えるか)、`executable`(見つけたエンジン)、`error`(起動できない理由) |
 | 答えは話すが相槌が無い | `settings.json` のフック。`voicevox-assistant-hook` が PATH にあるか |
 | ハブが起動しない | Windows は 49152 以上のポートの一部を Hyper-V 用に予約します。`netsh interface ipv4 show excludedportrange protocol=tcp` で確かめ、`VOICE_ASSISTANT_PORT` を空いている番号に |
 | 毎回許可を聞かれる | `permissions.allow` に `mcp__voice-assistant` |

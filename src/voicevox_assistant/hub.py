@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import threading
@@ -36,7 +37,7 @@ def port() -> int:
 
 
 class Hub:
-    """実際に声を出す側。speak / filler / alert / stop / quiet / voice / status / now を受ける。"""
+    """実際に声を出す側。speak / filler / alert / stop / quiet / voice / status / now / wake を受ける。"""
 
     def __init__(self, player: Player | None = None) -> None:
         self.player = player or Player()
@@ -71,6 +72,9 @@ class Hub:
             return self._voice(req)
         if action == "now":
             return self._now(req.get("seen"))
+        if action == "wake":  # 声をすぐ使えるように、エンジンを裏で起動しておく(待たない。様子は status の engine)
+            threading.Thread(target=self._wake, name="voicevox-assistant-wake", daemon=True).start()
+            return {"ok": True}
         if action == "status":
             return {
                 "ok": True,
@@ -85,6 +89,11 @@ class Hub:
                 "engine": engine.status(),
             }
         return {"ok": False, "message": f"知らない action です: {action}"}
+
+    @staticmethod
+    def _wake() -> None:
+        with contextlib.suppress(engine.VoiceUnavailable):  # 理由は status の engine.error に出る
+            engine.ensure_running()
 
     def _now(self, seen: str | None) -> dict[str, Any]:
         """
@@ -118,9 +127,15 @@ class Hub:
             p = apply_tuning(p, self.tuning)
         sentences = engine.split_sentences(text)
         if sentences:
+            voices = engine.speakers()
+
+            def speaker_after_start() -> int:  # エンジンが止まっていて話者が分からないので、起動してから引く
+                engine.ensure_running()
+                return resolve_speaker(p, engine.speakers())
+
             self.player.say(
                 sentences,
-                resolve_speaker(p, engine.speakers()),
+                resolve_speaker(p, voices) if voices else speaker_after_start,
                 p.speed,
                 p.pitch,
                 interrupt,

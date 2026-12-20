@@ -11,10 +11,13 @@ import threading
 import time
 import wave
 from array import array
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from . import engine
+
+Speaker = int | Callable[[], int]  # 話者の ID。エンジンが止まっていて分からないときは、読む直前に引く関数
 
 
 @dataclass(frozen=True)
@@ -154,7 +157,7 @@ def stop_sound() -> None:
 
 class Player:
     def __init__(self) -> None:
-        self._queue: queue.Queue[tuple[int, list[str], int, float, float, float, float]] = queue.Queue()
+        self._queue: queue.Queue[tuple[int, list[str], Speaker, float, float, float, float]] = queue.Queue()
         self._generation = 0
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
@@ -171,7 +174,7 @@ class Player:
     def say(
         self,
         sentences: list[str],
-        speaker: int,
+        speaker: Speaker,
         speed: float,
         pitch: float,
         interrupt: bool,
@@ -224,12 +227,14 @@ class Player:
         self,
         gen: int,
         sentences: list[str],
-        speaker: int,
+        speaker: Speaker,
         speed: float,
         pitch: float,
         intonation: float = 1.0,
         ending: float = 0.0,
     ) -> None:
+        if callable(speaker):
+            speaker = speaker()
         ends_at = 0.0
         for i, sentence in enumerate(sentences):
             audio = engine.synthesize(

@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **VOICEVOX starts by itself** — when there is something to say and no engine is running, only the engine is started,
+  without a window, and it ends with the assistant. `VOICEVOX_AUTOSTART=off` disables it, `VOICEVOX_ENGINE_PATH` points to
+  an engine in an unusual place. `POST {"action": "wake"}` starts it in advance
 - **Now speaking** — `POST {"action": "now"}` to the hub returns the sentence being played and its loudness curve,
   so a desktop character can move its mouth in sync
 - **Rising questions** — polite questions written with `。` (`〜ますか。`, `〜でしょうか。`) are read as questions, so the
