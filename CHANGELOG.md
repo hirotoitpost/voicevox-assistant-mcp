@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Now speaking** — `POST {"action": "now"}` to the hub returns the sentence being played and its loudness curve,
+  so a desktop character can move its mouth in sync
 - **Rising questions** — polite questions written with `。` (`〜ますか。`, `〜でしょうか。`) are read as questions, so the
   ending rises
 - **Falling sentence endings** — `set_voice(ending=)` / `VOICE_ASSISTANT_ENDING` (`0`–`1.0`) lowers the last morae

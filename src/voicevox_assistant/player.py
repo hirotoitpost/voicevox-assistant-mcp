@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import io
+import os
 import queue
 import sys
 import tempfile
 import threading
 import time
 import wave
+from array import array
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -104,6 +106,37 @@ def wav_seconds(data: bytes) -> float:
         return w.getnframes() / float(w.getframerate() or 1)
 
 
+LEVEL_STEP = 0.05  # 声の大きさを測る間隔(秒)
+
+
+def wav_levels(data: bytes, step: float = LEVEL_STEP) -> list[float]:
+    """step 秒ごとの声の大きさ(0〜1。その文で一番大きい所が 1)。口の動きに使う。16bit 以外なら空。"""
+    with wave.open(io.BytesIO(data)) as w:
+        if w.getsampwidth() != 2:
+            return []
+        samples = array("h", w.readframes(w.getnframes()))
+        size = max(1, int(w.getframerate() * step)) * w.getnchannels()
+    if sys.byteorder == "big":
+        samples.byteswap()
+    levels = []
+    for start in range(0, len(samples), size):
+        chunk = samples[start : start + size : 4]  # 間引いても大きさは変わらない
+        levels.append((sum(s * s for s in chunk) / len(chunk)) ** 0.5)
+    peak = max(levels, default=0.0)
+    return [round(v / peak, 2) if peak else 0.0 for v in levels]
+
+
+@dataclass(frozen=True)
+class NowPlaying:
+    """今流している文。"""
+
+    id: str
+    text: str
+    seconds: float
+    levels: list[float]
+    started: float  # time.monotonic()
+
+
 def play_file(path: Path) -> None:
     if sys.platform != "win32":
         raise RuntimeError(f"この OS では再生できません(wav は {path})。")
@@ -128,6 +161,8 @@ class Player:
         self._tmpdir = Path(tempfile.mkdtemp(prefix="voicevox_assistant_"))
         self.last_error: str | None = None
         self.speaking = False
+        self.now: NowPlaying | None = None
+        self._count = 0
 
     @property
     def busy(self) -> bool:
@@ -182,6 +217,7 @@ class Player:
             except Exception as exc:  # noqa: BLE001 - 裏のスレッドなので落とさずに覚えておく
                 self.last_error = str(exc)
             finally:
+                self.now = None
                 self.speaking = False
 
     def _play_all(
@@ -201,6 +237,7 @@ class Player:
             )
             if self._cancelled(gen):
                 return
+            seconds, levels = wav_seconds(audio), wav_levels(audio)
             while time.monotonic() < ends_at:
                 if self._cancelled(gen):
                     return
@@ -208,6 +245,9 @@ class Player:
             path = self._tmpdir / f"s{i % 2}.wav"  # 再生中のファイルは上書きしない
             path.write_bytes(audio)
             play_file(path)
-            ends_at = time.monotonic() + wav_seconds(audio) + 0.1
+            started = time.monotonic()
+            self._count += 1  # 持ち主(プロセス)が替わっても重ならない ID にする
+            self.now = NowPlaying(f"{os.getpid()}-{self._count}", sentence, seconds, levels, started)
+            ends_at = started + seconds + 0.1
         while time.monotonic() < ends_at and not self._cancelled(gen):
             time.sleep(0.05)

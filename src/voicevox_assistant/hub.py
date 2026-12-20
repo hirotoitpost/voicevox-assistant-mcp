@@ -18,7 +18,17 @@ from typing import Any
 import httpx
 
 from . import engine
-from .player import PRESETS, Player, apply_tuning, get_preset, parse_tuning, resolve_speaker, speaker_styles, tuning_from_env
+from .player import (
+    LEVEL_STEP,
+    PRESETS,
+    Player,
+    apply_tuning,
+    get_preset,
+    parse_tuning,
+    resolve_speaker,
+    speaker_styles,
+    tuning_from_env,
+)
 
 
 def port() -> int:
@@ -26,7 +36,7 @@ def port() -> int:
 
 
 class Hub:
-    """実際に声を出す側。speak / filler / stop / quiet / voice / status を受ける。"""
+    """実際に声を出す側。speak / filler / alert / stop / quiet / voice / status / now を受ける。"""
 
     def __init__(self, player: Player | None = None) -> None:
         self.player = player or Player()
@@ -59,6 +69,8 @@ class Hub:
             return {"ok": True, "message": "相槌を止めました。" if self.quiet else "相槌を再開しました。"}
         if action == "voice":
             return self._voice(req)
+        if action == "now":
+            return self._now(req.get("seen"))
         if action == "status":
             return {
                 "ok": True,
@@ -73,6 +85,19 @@ class Hub:
                 "engine": engine.status(),
             }
         return {"ok": False, "message": f"知らない action です: {action}"}
+
+    def _now(self, seen: str | None) -> dict[str, Any]:
+        """
+        今流している文と、声の大きさの波(キャラの口を動かすアプリ用。1秒に何度も呼ばれるので軽くする)。
+        seen に受け取り済みの id を渡すと、同じ文の間は文と波を省く。
+        """
+        now = self.player.now
+        if now is None:
+            return {"ok": True, "speaking": False}
+        res = {"ok": True, "speaking": True, "id": now.id, "elapsed": round(time.monotonic() - now.started, 3)}
+        if seen != now.id:
+            res |= {"text": now.text, "seconds": round(now.seconds, 3), "step": LEVEL_STEP, "levels": now.levels}
+        return res
 
     def _voice(self, req: dict[str, Any]) -> dict[str, Any]:
         """既定の声を変える。preset を変えると調整は外れる。style / speed / pitch / intonation / ending で調整を重ねる。"""
