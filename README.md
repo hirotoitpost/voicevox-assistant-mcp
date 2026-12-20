@@ -54,7 +54,7 @@ hooks (fillers) ────────────────────┘ 
 - **Windows** (playback uses `winsound`)
 - **Python**: 3.11 or higher (uv provides it)
 - **[uv](https://docs.astral.sh/uv/)**
-- **VOICEVOX**: the engine running at `http://127.0.0.1:50021` (start the app)
+- **VOICEVOX**: installed. The app does not have to be open (see [Starting VOICEVOX](#starting-voicevox))
 - **Claude Code** (CLI or the VS Code extension)
 
 ## Installation (user-wide, available in every project)
@@ -162,6 +162,8 @@ Follow each character's terms of use: credit "VOICEVOX:(character name)" when pu
 | Variable | Default | Meaning |
 |---|---|---|
 | `VOICEVOX_URL` | `http://127.0.0.1:50021` | VOICEVOX engine URL |
+| `VOICEVOX_AUTOSTART` | `on` | `off` never starts the engine; open the VOICEVOX app yourself |
+| `VOICEVOX_ENGINE_PATH` | (found from the installation) | Path of `vv-engine\run.exe` |
 | `VOICE_ASSISTANT_PRESET` | `jarvis` | Default voice |
 | `VOICE_ASSISTANT_STYLE` | (preset's) | Style of the default voice's speaker, e.g. `あまあま` for `metan` |
 | `VOICE_ASSISTANT_SPEED` | (preset's, mostly `1.1`) | Speed, `0.5`–`2.0` |
@@ -179,6 +181,18 @@ Follow each character's terms of use: credit "VOICEVOX:(character name)" when pu
 Pass them to the MCP server with `claude mcp add ... -e VOICE_ASSISTANT_PRESET=android -- voicevox-assistant-mcp`,
 and to the hooks with `env` in `settings.json`. If you change the port, set the same value in both.
 
+### Starting VOICEVOX
+
+When there is something to say and no engine answers at `VOICEVOX_URL`, the assistant starts VOICEVOX's engine
+(`vv-engine\run.exe`) without any window. The first sentence comes after several seconds. The engine ends together with
+the assistant. If the VOICEVOX app is already open, its engine is used and nothing is started.
+
+- The newest installed version is found from the Windows uninstall entries and the default folders. If it is somewhere
+  else, set `VOICEVOX_ENGINE_PATH`.
+- CPU / GPU follows the engine mode chosen in the VOICEVOX app.
+- Only a local `VOICEVOX_URL` is started.
+- Other apps can prepare the engine in advance with `POST {"action": "wake"}` to the hub.
+
 ### Tuning the voice
 
 Style, speed, pitch, intonation and ending are layered on top of the default preset. Fillers use them too.
@@ -194,7 +208,7 @@ Style, speed, pitch, intonation and ending are layered on top of the default pre
 
 | Symptom | Check |
 |---|---|
-| No speech at all | Is VOICEVOX running? See `engine.ready` in `voice_presets` |
+| No speech at all | `engine` in `voice_presets`: `ready`, `executable` (the engine found) and `error` (why it could not start) |
 | Summaries but no fillers | Hooks in `settings.json`; is `voicevox-assistant-hook` on PATH? |
 | Hub fails to start | Windows reserves some ports at 49152+ for Hyper-V. Check `netsh interface ipv4 show excludedportrange protocol=tcp` and set `VOICE_ASSISTANT_PORT` to a free port |
 | Asked for permission every time | Add `mcp__voice-assistant` to `permissions.allow` |

@@ -11,6 +11,8 @@ from typing import Any
 
 import httpx
 
+from .launcher import LaunchError, find_engine, is_local, launcher
+
 DEFAULT_URL = "http://127.0.0.1:50021"
 MAX_CHARS = 300
 _CACHE_SIZE = 64
@@ -32,17 +34,37 @@ def engine_url() -> str:
 
 
 def _client() -> httpx.Client:
-    return httpx.Client(base_url=engine_url(), timeout=httpx.Timeout(60.0, connect=3.0))
+    # 同じ PC なら、動いていればすぐつながる(Windows は閉じたポートの断りに2秒かかるので待たない)
+    url = engine_url()
+    return httpx.Client(base_url=url, timeout=httpx.Timeout(60.0, connect=0.5 if is_local(url) else 3.0))
+
+
+def _ready() -> bool:
+    try:
+        with _client() as client:
+            return client.get("/version", timeout=httpx.Timeout(3.0, connect=0.5)).is_success
+    except httpx.HTTPError:
+        return False
+
+
+def ensure_running() -> None:
+    """エンジンが動いていなければ、画面なしで起動して待つ。だめなら VoiceUnavailable。"""
+    try:
+        launcher.ensure(engine_url(), _ready)
+    except LaunchError as exc:
+        raise VoiceUnavailable(str(exc)) from exc
 
 
 def status() -> dict[str, Any]:
+    exe = find_engine()
+    launch = {"executable": str(exe) if exe else None, "starting": launcher.starting, "error": launcher.error}
     try:
         with _client() as client:
             res = client.get("/version")
             res.raise_for_status()
-            return {"ready": True, "version": res.json(), "url": engine_url()}
+            return {"ready": True, "version": res.json(), "url": engine_url(), **launch, "error": None}
     except (httpx.HTTPError, ValueError):
-        return {"ready": False, "version": None, "url": engine_url()}
+        return {"ready": False, "version": None, "url": engine_url(), **launch}
 
 
 def speakers() -> list[dict[str, Any]]:
@@ -130,7 +152,12 @@ def synthesize(
             return _cache[key]
     try:
         with _client() as client:
-            query = client.post("/audio_query", params={"text": text, "speaker": speaker})
+            params = {"text": text, "speaker": speaker}
+            try:
+                query = client.post("/audio_query", params=params)
+            except (httpx.ConnectError, httpx.ConnectTimeout):
+                ensure_running()
+                query = client.post("/audio_query", params=params)
             query.raise_for_status()
             body = query.json()
             body["speedScale"] = max(0.5, min(2.0, speed))

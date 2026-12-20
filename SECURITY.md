@@ -4,7 +4,8 @@ English | [日本語](docs/SECURITY_jp.md)
 
 ## Audit Summary
 
-An internal review was conducted on **2026-11-20** covering all code in `src/voicevox_assistant/`.
+An internal review was conducted on **2026-11-20** covering all code in `src/voicevox_assistant/`,
+and `launcher.py` was reviewed when it was added on **2026-12-20**.
 
 **Result: No security issues found.** Notes on the local hub are listed below.
 
@@ -35,9 +36,21 @@ hooks ────────────────────────�
 
 - The hub binds to **127.0.0.1 only**; it is not reachable from other machines.
 - It has **no authentication**. Any process on the same machine can make it speak a text, change
-  the voice or toggle quiet mode. It cannot read files, run commands or return anything but status.
+  the voice or toggle quiet mode. It can also make the assistant start the VOICEVOX
+  engine, but cannot choose what is started. It cannot read files, run other commands or return anything but status.
 - Requests are JSON; unknown actions are rejected. Text is truncated to 300 characters per sentence.
 - If you change `VOICEVOX_URL` to a remote host, spoken summaries are sent there in plain HTTP.
+
+---
+
+## Starting the Engine
+
+- `launcher.py` starts one program, VOICEVOX's `vv-engine\run.exe`, with a fixed argument list and no shell, when there is
+  something to say and no local engine answers. Turn it off with `VOICEVOX_AUTOSTART=off`.
+- Its path comes from `VOICEVOX_ENGINE_PATH`, the Windows uninstall entries (read only) or the default install folders,
+  never from a hub request.
+- It listens on 127.0.0.1 only, and a Windows job object ends it together with the assistant.
+- To follow the app's CPU / GPU choice, `%APPDATA%\voicevox\config.json` is read. Nothing is written there.
 
 ---
 
@@ -65,7 +78,7 @@ hooks ────────────────────────�
 The following dangerous patterns were searched for and **not found** in `src/voicevox_assistant/`:
 
 - Dynamic code execution: `eval()`, `exec()`, `compile()`, `__import__()`
-- Shell access: `subprocess`, `os.system()`, `popen()`
+- Shell access: `os.system()`, `os.popen()`, `shell=True` (`subprocess` is used only in `launcher.py`, see above)
 - Obfuscated code or suspicious imports
 
 ---
