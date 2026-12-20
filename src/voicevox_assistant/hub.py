@@ -75,7 +75,7 @@ class Hub:
         return {"ok": False, "message": f"知らない action です: {action}"}
 
     def _voice(self, req: dict[str, Any]) -> dict[str, Any]:
-        """既定の声を変える。preset を変えると調整は外れる。style / speed / pitch / intonation で調整を重ねる。"""
+        """既定の声を変える。preset を変えると調整は外れる。style / speed / pitch / intonation / ending で調整を重ねる。"""
         key, p = get_preset(req.get("preset"), self.preset)
         tuning = {} if req.get("reset") or (req.get("preset") and key != self.preset) else dict(self.tuning)
         tuning.update(parse_tuning(req))
@@ -94,7 +94,13 @@ class Hub:
         sentences = engine.split_sentences(text)
         if sentences:
             self.player.say(
-                sentences, resolve_speaker(p, engine.speakers()), p.speed, p.pitch, interrupt, intonation=p.intonation
+                sentences,
+                resolve_speaker(p, engine.speakers()),
+                p.speed,
+                p.pitch,
+                interrupt,
+                intonation=p.intonation,
+                ending=p.ending,
             )
             self.last_said = time.monotonic()
         return len(sentences)

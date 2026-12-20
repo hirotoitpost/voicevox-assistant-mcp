@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Falling sentence endings** — `set_voice(ending=)` / `VOICE_ASSISTANT_ENDING` (`0`–`1.0`) lowers the last morae
+  of each sentence and lengthens the final vowel for a calmer delivery. Questions are left as they are
 - **Voice tuning** — style, speed, pitch and intonation on top of the default preset: `set_voice(style=, speed=,
   pitch=, intonation=, reset=)` at runtime, or `VOICE_ASSISTANT_STYLE` / `SPEED` / `PITCH` / `INTONATION`.
   `voice_presets` shows the current tuning and the speaker's styles

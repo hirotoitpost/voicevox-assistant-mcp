@@ -14,7 +14,11 @@ import httpx
 DEFAULT_URL = "http://127.0.0.1:50021"
 MAX_CHARS = 300
 _CACHE_SIZE = 64
-_cache: OrderedDict[tuple[str, int, float, float], bytes] = OrderedDict()
+_ENDING_MORAE = 4  # 語尾として下げるモーラの数
+_ENDING_DROP = 0.35  # ending=1.0 のときの、最後のモーラの下げ幅(対数の高さ)
+_ENDING_STRETCH = 0.3  # ending=1.0 のときの、最後の母音の伸ばし方
+_MIN_PITCH = 3.0
+_cache: OrderedDict[tuple[str, int, float, float, float, float], bytes] = OrderedDict()
 _speakers: tuple[float, list[dict[str, Any]]] | None = None
 _lock = threading.Lock()
 
@@ -92,12 +96,27 @@ def split_sentences(text: str, limit: int = 120) -> list[str]:
     return parts
 
 
-def synthesize(text: str, speaker: int, speed: float = 1.0, pitch: float = 0.0, intonation: float = 1.0) -> bytes:
-    """1つの文を wav にする。speed は速さ、pitch は高さ、intonation は抑揚の強さ。"""
+def soften_ending(query: dict[str, Any], strength: float) -> None:
+    """文の終わりの数モーラを少しずつ低くし、最後の母音を伸ばす。疑問文はそのまま。"""
+    phrases = query.get("accent_phrases") or []
+    if strength <= 0 or not phrases or phrases[-1].get("is_interrogative"):
+        return
+    morae = [m for phrase in phrases for m in phrase["moras"]][-_ENDING_MORAE:]
+    for i, mora in enumerate(morae, 1):
+        if mora["pitch"] > 0:  # 0 は無声。高さは対数なので引き算でよい
+            mora["pitch"] = max(_MIN_PITCH, mora["pitch"] - _ENDING_DROP * strength * i / len(morae))
+    if morae:
+        morae[-1]["vowel_length"] *= 1 + _ENDING_STRETCH * strength
+
+
+def synthesize(
+    text: str, speaker: int, speed: float = 1.0, pitch: float = 0.0, intonation: float = 1.0, ending: float = 0.0
+) -> bytes:
+    """1つの文を wav にする。speed は速さ、pitch は高さ、intonation は抑揚の強さ、ending は語尾の下げ方。"""
     text = clean_text(text)[:MAX_CHARS]
     if not text:
         raise ValueError("読む文がありません。")
-    key = (text, speaker, round(speed, 2), round(pitch, 3), round(intonation, 2))
+    key = (text, speaker, round(speed, 2), round(pitch, 3), round(intonation, 2), round(ending, 2))
     with _lock:
         if key in _cache:
             _cache.move_to_end(key)
@@ -110,6 +129,8 @@ def synthesize(text: str, speaker: int, speed: float = 1.0, pitch: float = 0.0, 
             body["speedScale"] = max(0.5, min(2.0, speed))
             body["pitchScale"] = max(-0.15, min(0.15, pitch))
             body["intonationScale"] = max(0.0, min(2.0, intonation))
+            if not text.endswith(("、", "?", "？")):  # 読点は長い文を切った途中
+                soften_ending(body, max(0.0, min(1.0, ending)))
             audio = client.post("/synthesis", params={"speaker": speaker}, json=body)
             audio.raise_for_status()
     except httpx.HTTPError as exc:

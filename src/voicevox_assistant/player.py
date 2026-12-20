@@ -24,6 +24,7 @@ class Preset:
     speed: float = 1.1
     pitch: float = 0.0
     intonation: float = 1.0
+    ending: float = 0.0  # 語尾を下げる強さ
 
 
 PRESETS: dict[str, Preset] = {
@@ -53,9 +54,9 @@ def get_preset(name: str | None, default: str = DEFAULT_PRESET) -> tuple[str, Pr
     return key, PRESETS[key]
 
 
-# 声の調整(スタイル・速さ・高さ・抑揚)。プリセットの値の上に重ねる
-TUNING_KEYS = ("style", "speed", "pitch", "intonation")
-LIMITS = {"speed": (0.5, 2.0), "pitch": (-0.15, 0.15), "intonation": (0.0, 2.0)}
+# 声の調整(スタイル・速さ・高さ・抑揚・語尾)。プリセットの値の上に重ねる
+TUNING_KEYS = ("style", "speed", "pitch", "intonation", "ending")
+LIMITS = {"speed": (0.5, 2.0), "pitch": (-0.15, 0.15), "intonation": (0.0, 2.0), "ending": (0.0, 1.0)}
 
 
 def parse_tuning(values: dict) -> dict:
@@ -77,7 +78,7 @@ def parse_tuning(values: dict) -> dict:
 
 
 def tuning_from_env(environ: dict) -> dict:
-    """環境変数 VOICE_ASSISTANT_STYLE / SPEED / PITCH / INTONATION から調整を読む。"""
+    """環境変数 VOICE_ASSISTANT_STYLE / SPEED / PITCH / INTONATION / ENDING から調整を読む。"""
     return parse_tuning({key: environ.get(f"VOICE_ASSISTANT_{key.upper()}") for key in TUNING_KEYS})
 
 
@@ -120,7 +121,7 @@ def stop_sound() -> None:
 
 class Player:
     def __init__(self) -> None:
-        self._queue: queue.Queue[tuple[int, list[str], int, float, float, float]] = queue.Queue()
+        self._queue: queue.Queue[tuple[int, list[str], int, float, float, float, float]] = queue.Queue()
         self._generation = 0
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
@@ -133,7 +134,14 @@ class Player:
         return self.speaking or not self._queue.empty()
 
     def say(
-        self, sentences: list[str], speaker: int, speed: float, pitch: float, interrupt: bool, intonation: float = 1.0
+        self,
+        sentences: list[str],
+        speaker: int,
+        speed: float,
+        pitch: float,
+        interrupt: bool,
+        intonation: float = 1.0,
+        ending: float = 0.0,
     ) -> None:
         with self._lock:
             if interrupt:
@@ -141,7 +149,7 @@ class Player:
                 self._drain()
                 stop_sound()
             gen = self._generation
-        self._queue.put((gen, sentences, speaker, speed, pitch, intonation))
+        self._queue.put((gen, sentences, speaker, speed, pitch, intonation, ending))
         if self._thread is None or not self._thread.is_alive():
             self._thread = threading.Thread(target=self._run, name="voicevox-assistant", daemon=True)
             self._thread.start()
@@ -164,12 +172,12 @@ class Player:
 
     def _run(self) -> None:
         while True:
-            gen, sentences, speaker, speed, pitch, intonation = self._queue.get()
+            gen, sentences, speaker, speed, pitch, intonation, ending = self._queue.get()
             if self._cancelled(gen):
                 continue
             self.speaking = True
             try:
-                self._play_all(gen, sentences, speaker, speed, pitch, intonation)
+                self._play_all(gen, sentences, speaker, speed, pitch, intonation, ending)
                 self.last_error = None
             except Exception as exc:  # noqa: BLE001 - 裏のスレッドなので落とさずに覚えておく
                 self.last_error = str(exc)
@@ -177,11 +185,20 @@ class Player:
                 self.speaking = False
 
     def _play_all(
-        self, gen: int, sentences: list[str], speaker: int, speed: float, pitch: float, intonation: float = 1.0
+        self,
+        gen: int,
+        sentences: list[str],
+        speaker: int,
+        speed: float,
+        pitch: float,
+        intonation: float = 1.0,
+        ending: float = 0.0,
     ) -> None:
         ends_at = 0.0
         for i, sentence in enumerate(sentences):
-            audio = engine.synthesize(sentence, speaker, speed=speed, pitch=pitch, intonation=intonation)
+            audio = engine.synthesize(
+                sentence, speaker, speed=speed, pitch=pitch, intonation=intonation, ending=ending
+            )
             if self._cancelled(gen):
                 return
             while time.monotonic() < ends_at:
