@@ -63,6 +63,7 @@ def set_voice(
     speed: float | None = None,
     pitch: float | None = None,
     intonation: float | None = None,
+    ending: float | None = None,
     reset: bool = False,
 ) -> str:
     """既定の声を変える・調整する。
@@ -71,8 +72,9 @@ def set_voice(
     声を変えると、それまでの調整は外れる。
     style: その話者のスタイル(例: 四国めたんの あまあま / ツンツン / セクシー。使える物は voice_presets の styles)。
     speed: 速さ(0.5〜2.0、プリセットは多くが 1.1)。pitch: 高さ(-0.15〜0.15)。intonation: 抑揚の強さ(0〜2.0、1.0 が標準)。
+    ending: 語尾を下げる強さ(0〜1.0、0 が標準)。落ち着いた話し方にするなら 0.6 くらい。疑問文には効かない。
     reset: True で調整を外してプリセットの声に戻す。
-    ずっと変えるなら環境変数 VOICE_ASSISTANT_PRESET / STYLE / SPEED / PITCH / INTONATION。
+    ずっと変えるなら環境変数 VOICE_ASSISTANT_PRESET / STYLE / SPEED / PITCH / INTONATION / ENDING。
     """
     return _message(
         router.send(
@@ -83,6 +85,7 @@ def set_voice(
                 "speed": speed,
                 "pitch": pitch,
                 "intonation": intonation,
+                "ending": ending,
                 "reset": reset,
             }
         )

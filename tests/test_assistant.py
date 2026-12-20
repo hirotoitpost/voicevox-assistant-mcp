@@ -36,7 +36,12 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, list]:
     )
     calls["params"] = []
 
-    def synth(text: str, speaker: int, speed: float = 1.0, pitch: float = 0.0, intonation: float = 1.0) -> bytes:
+    calls["endings"] = []
+
+    def synth(
+        text: str, speaker: int, speed: float = 1.0, pitch: float = 0.0, intonation: float = 1.0, ending: float = 0.0
+    ) -> bytes:
+        calls["endings"].append(ending)
         calls["synth"].append((text, speaker))
         calls["params"].append((speed, pitch, intonation))
         return _wav()
@@ -44,7 +49,7 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, list]:
     monkeypatch.setattr(engine, "synthesize", synth)
     monkeypatch.setattr(player, "play_file", lambda path: calls["play"].append(path))
     monkeypatch.setattr(player, "stop_sound", lambda: None)
-    for name in ("PRESET", "STYLE", "SPEED", "PITCH", "INTONATION"):
+    for name in ("PRESET", "STYLE", "SPEED", "PITCH", "INTONATION", "ENDING"):
         monkeypatch.delenv(f"VOICE_ASSISTANT_{name}", raising=False)
     return calls
 
@@ -191,3 +196,34 @@ def test_voice_tuning_from_env(calls: dict[str, list], monkeypatch: pytest.Monke
     monkeypatch.setenv("VOICE_ASSISTANT_PITCH", "0.5")  # 範囲の外なら調整なしで動く
     broken = hub.Hub()
     assert broken.tuning == {} and "pitch" in (broken.tuning_error or "")
+
+
+def _query(interrogative: bool = False) -> dict:
+    moras = [{"pitch": p, "vowel_length": 0.1} for p in (5.8, 5.8, 5.8, 0.0, 5.8)]
+    return {"accent_phrases": [{"moras": moras, "is_interrogative": interrogative}]}
+
+
+def test_soften_ending_lowers_the_last_morae() -> None:
+    query = _query()
+    engine.soften_ending(query, 1.0)
+    first, a, b, unvoiced, last = query["accent_phrases"][0]["moras"]
+    assert first["pitch"] == 5.8 and unvoiced["pitch"] == 0.0
+    assert 5.8 > a["pitch"] > b["pitch"] > last["pitch"]
+    assert last["vowel_length"] > 0.1 and a["vowel_length"] == 0.1
+
+
+def test_soften_ending_keeps_questions_and_zero() -> None:
+    for query, strength in ((_query(interrogative=True), 1.0), (_query(), 0.0)):
+        before = str(query)
+        engine.soften_ending(query, strength)
+        assert str(query) == before
+
+
+def test_ending_tuning_reaches_the_engine(calls: dict[str, list]) -> None:
+    h = hub.Hub()
+    h.handle({"action": "voice", "ending": 0.6})
+    h.handle({"action": "speak", "text": "了解しました。"})
+    _wait(h.player)
+    assert calls["endings"] == [0.6]
+    with pytest.raises(ValueError, match="ending"):
+        h.handle({"action": "voice", "ending": 2})
