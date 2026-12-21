@@ -12,7 +12,7 @@ import time
 import wave
 from array import array
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from . import engine
@@ -138,6 +138,7 @@ class NowPlaying:
     seconds: float
     levels: list[float]
     started: float  # time.monotonic()
+    audio: bytes = field(default=b"", repr=False)  # 流している WAV(ほかの機器でも鳴らすアプリ用。action "audio")
 
 
 def play_file(path: Path) -> None:
@@ -252,7 +253,7 @@ class Player:
             play_file(path)
             started = time.monotonic()
             self._count += 1  # 持ち主(プロセス)が替わっても重ならない ID にする
-            self.now = NowPlaying(f"{os.getpid()}-{self._count}", sentence, seconds, levels, started)
+            self.now = NowPlaying(f"{os.getpid()}-{self._count}", sentence, seconds, levels, started, audio)
             ends_at = started + seconds + 0.1
         while time.monotonic() < ends_at and not self._cancelled(gen):
             time.sleep(0.05)

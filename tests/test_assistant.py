@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import io
 import random
 import time
@@ -274,3 +275,20 @@ def test_now_clears_when_stopped(calls: dict[str, list], monkeypatch: pytest.Mon
     h.handle({"action": "stop"})
     _wait(h.player)
     assert h.handle({"action": "now"})["speaking"] is False
+
+
+def test_audio_gives_the_wav_being_played(calls: dict[str, list], monkeypatch: pytest.MonkeyPatch) -> None:
+    sound = _wav(1)
+    monkeypatch.setattr(engine, "synthesize", lambda *args, **kwargs: sound)
+    h = hub.Hub()
+    assert h.handle({"action": "audio", "id": "x"})["ok"] is False  # 何も流れていない
+    h.handle({"action": "speak", "text": "鳴らす文です。"})
+    deadline = time.monotonic() + 5
+    while "id" not in (now := h.handle({"action": "now"})) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    res = h.handle({"action": "audio", "id": now["id"]})
+    assert res["ok"] is True and res["id"] == now["id"] and base64.b64decode(res["wav"]) == sound
+    assert h.handle({"action": "audio", "id": "other"})["ok"] is False  # もう次の文になった
+    assert "audio" not in repr(h.player.now)  # ログなどに WAV を出さない
+    h.handle({"action": "stop"})
+    _wait(h.player)

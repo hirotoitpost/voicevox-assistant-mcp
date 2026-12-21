@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import json
 import os
@@ -37,7 +38,7 @@ def port() -> int:
 
 
 class Hub:
-    """実際に声を出す側。speak / filler / alert / stop / quiet / voice / status / now / wake を受ける。"""
+    """実際に声を出す側。speak / filler / alert / stop / quiet / voice / status / now / audio / wake を受ける。"""
 
     def __init__(self, player: Player | None = None) -> None:
         self.player = player or Player()
@@ -72,6 +73,11 @@ class Hub:
             return self._voice(req)
         if action == "now":
             return self._now(req.get("seen"))
+        if action == "audio":  # 今流している文の WAV(base64)。id がちがう(もう次の文になった)ときは断る
+            now = self.player.now
+            if now is None or not now.audio or req.get("id") != now.id:
+                return {"ok": False, "message": "その文は流れていません。"}
+            return {"ok": True, "id": now.id, "wav": base64.b64encode(now.audio).decode("ascii")}
         if action == "wake":  # 声をすぐ使えるように、エンジンを裏で起動しておく(待たない。様子は status の engine)
             threading.Thread(target=self._wake, name="voicevox-assistant-wake", daemon=True).start()
             return {"ok": True}
