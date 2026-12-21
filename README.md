@@ -48,6 +48,7 @@ hooks (fillers) ────────────────────┘ 
 - **Now speaking:** `POST http://127.0.0.1:38121/` with `{"action": "now"}` returns the sentence being played,
   the elapsed time and a loudness curve (0–1 every 0.05 s), so a desktop character can move its mouth in sync.
   Pass the last `id` as `seen` to skip the parts you already have.
+  `{"action": "audio", "id": "<id>"}` returns that sentence's WAV (base64) while it is playing, so another device can play it too.
 
 ## Requirements
 
