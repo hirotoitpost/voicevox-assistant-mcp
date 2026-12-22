@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Playback on macOS / Linux
 - User-defined presets and filler phrases
 
+---
+
+## [0.3.0] - 2026-12-22
+
 ### Added
 
 - **Audio of the sentence being played** — `POST {"action": "audio", "id": ...}` returns the WAV (base64) of the sentence
