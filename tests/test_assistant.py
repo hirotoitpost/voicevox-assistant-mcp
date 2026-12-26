@@ -266,6 +266,22 @@ def test_now_tells_the_sentence_being_played(calls: dict[str, list], monkeypatch
     assert h.handle({"action": "now"})["speaking"] is False
 
 
+def test_now_marks_fillers(calls: dict[str, list], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(engine, "synthesize", lambda *args, **kwargs: _wav(0.3))
+    h = hub.Hub()
+    seen: list[dict] = []
+    for req in ({"action": "filler", "text": "なるほど。"}, {"action": "speak", "text": "答えです。"}):
+        h.handle(req)
+        deadline = time.monotonic() + 5
+        while h.player.busy and time.monotonic() < deadline:
+            res = h.handle({"action": "now", "seen": seen[-1]["id"] if seen else None})
+            if "text" in res:
+                seen.append(res)
+            time.sleep(0.02)
+    # 相槌の文にだけ filler が付く(キャラのアプリが相槌のポーズに替える)
+    assert [(r["text"], r.get("filler", False)) for r in seen] == [("なるほど。", True), ("答えです。", False)]
+
+
 def test_now_clears_when_stopped(calls: dict[str, list], monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(engine, "synthesize", lambda *args, **kwargs: _wav(3))
     h = hub.Hub()

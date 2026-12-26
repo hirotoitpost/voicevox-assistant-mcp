@@ -139,6 +139,7 @@ class NowPlaying:
     levels: list[float]
     started: float  # time.monotonic()
     audio: bytes = field(default=b"", repr=False)  # 流している WAV(ほかの機器でも鳴らすアプリ用。action "audio")
+    filler: bool = False  # 作業中の相槌か(キャラのアプリが、相槌のときだけポーズを変えるため)
 
 
 def play_file(path: Path) -> None:
@@ -158,7 +159,7 @@ def stop_sound() -> None:
 
 class Player:
     def __init__(self) -> None:
-        self._queue: queue.Queue[tuple[int, list[str], Speaker, float, float, float, float]] = queue.Queue()
+        self._queue: queue.Queue[tuple[int, list[str], Speaker, float, float, float, float, bool]] = queue.Queue()
         self._generation = 0
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
@@ -181,6 +182,7 @@ class Player:
         interrupt: bool,
         intonation: float = 1.0,
         ending: float = 0.0,
+        filler: bool = False,
     ) -> None:
         with self._lock:
             if interrupt:
@@ -188,7 +190,7 @@ class Player:
                 self._drain()
                 stop_sound()
             gen = self._generation
-        self._queue.put((gen, sentences, speaker, speed, pitch, intonation, ending))
+        self._queue.put((gen, sentences, speaker, speed, pitch, intonation, ending, filler))
         if self._thread is None or not self._thread.is_alive():
             self._thread = threading.Thread(target=self._run, name="voicevox-assistant", daemon=True)
             self._thread.start()
@@ -211,12 +213,12 @@ class Player:
 
     def _run(self) -> None:
         while True:
-            gen, sentences, speaker, speed, pitch, intonation, ending = self._queue.get()
+            gen, sentences, speaker, speed, pitch, intonation, ending, filler = self._queue.get()
             if self._cancelled(gen):
                 continue
             self.speaking = True
             try:
-                self._play_all(gen, sentences, speaker, speed, pitch, intonation, ending)
+                self._play_all(gen, sentences, speaker, speed, pitch, intonation, ending, filler)
                 self.last_error = None
             except Exception as exc:  # noqa: BLE001 - 裏のスレッドなので落とさずに覚えておく
                 self.last_error = str(exc)
@@ -233,6 +235,7 @@ class Player:
         pitch: float,
         intonation: float = 1.0,
         ending: float = 0.0,
+        filler: bool = False,
     ) -> None:
         if callable(speaker):
             speaker = speaker()
@@ -253,7 +256,7 @@ class Player:
             play_file(path)
             started = time.monotonic()
             self._count += 1  # 持ち主(プロセス)が替わっても重ならない ID にする
-            self.now = NowPlaying(f"{os.getpid()}-{self._count}", sentence, seconds, levels, started, audio)
+            self.now = NowPlaying(f"{os.getpid()}-{self._count}", sentence, seconds, levels, started, audio, filler)
             ends_at = started + seconds + 0.1
         while time.monotonic() < ends_at and not self._cancelled(gen):
             time.sleep(0.05)
