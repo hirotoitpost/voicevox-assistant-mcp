@@ -104,7 +104,7 @@ class Hub:
     def _now(self, seen: str | None) -> dict[str, Any]:
         """
         今流している文と、声の大きさの波(キャラの口を動かすアプリ用。1秒に何度も呼ばれるので軽くする)。
-        seen に受け取り済みの id を渡すと、同じ文の間は文と波を省く。
+        seen に受け取り済みの id を渡すと、同じ文の間は文と波を省く。作業中の相槌の文には filler: true を付ける。
         """
         now = self.player.now
         if now is None:
@@ -112,6 +112,8 @@ class Hub:
         res = {"ok": True, "speaking": True, "id": now.id, "elapsed": round(time.monotonic() - now.started, 3)}
         if seen != now.id:
             res |= {"text": now.text, "seconds": round(now.seconds, 3), "step": LEVEL_STEP, "levels": now.levels}
+            if now.filler:
+                res["filler"] = True
         return res
 
     def _voice(self, req: dict[str, Any]) -> dict[str, Any]:
@@ -127,7 +129,7 @@ class Hub:
         note = "、".join(f"{k}={v}" for k, v in tuning.items())
         return {"ok": True, "message": f"既定の声を {key}({p.label}){'・' + note if note else ''}にしました。"}
 
-    def _say(self, text: str, preset: str | None, interrupt: bool) -> int:
+    def _say(self, text: str, preset: str | None, interrupt: bool, filler: bool = False) -> int:
         _, p = get_preset(preset, self.preset)
         if preset is None:  # 調整は既定の声だけに重ねる(speak で声を名指ししたときはプリセットのまま)
             p = apply_tuning(p, self.tuning)
@@ -147,6 +149,7 @@ class Hub:
                 interrupt,
                 intonation=p.intonation,
                 ending=p.ending,
+                filler=filler,
             )
             self.last_said = time.monotonic()
         return len(sentences)
@@ -162,7 +165,7 @@ class Hub:
         """相槌。静かにモード・話し中・直前に話したばかりなら言わない。話し中の声は止めない。"""
         if self.quiet or self.player.busy or time.monotonic() - self.last_said < min_gap:
             return {"ok": True, "spoken": False}
-        return {"ok": True, "spoken": bool(self._say(text, None, interrupt=False))}
+        return {"ok": True, "spoken": bool(self._say(text, None, interrupt=False, filler=True))}
 
 
 def _handler(hub: Hub) -> type[BaseHTTPRequestHandler]:

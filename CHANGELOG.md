@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `now` marks a filler from the hook with `"filler": true`, so a desktop character can switch to a nodding pose
+
 ### Planned
 
 - Playback on macOS / Linux
